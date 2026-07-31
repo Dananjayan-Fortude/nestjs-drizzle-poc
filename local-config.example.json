@@ -1,0 +1,83 @@
+{
+  "service": {
+    "id": "local-dev",
+    "serviceName": "rapid-example-service",
+    "stage": "local",
+    "port": 3080
+  },
+  "datasource": {
+    "m3": {
+      "rest": {
+        "url": "http://localhost:8080/m3",
+        "username": "REPLACE_ME",
+        "password": "REPLACE_ME"
+      }
+    }
+  },
+  "database": {
+    "pg": {
+      "hostname": "localhost",
+      "port": 5432,
+      "database": "rapid_example",
+      "username": "postgres",
+      "password": "REPLACE_ME",
+      "synchronize": false
+    },
+    "mssql": {
+      "hostname": "localhost",
+      "port": 1433,
+      "database": "rapid_example",
+      "schema": "dbo",
+      "username": "sa",
+      "password": "REPLACE_ME"
+    },
+    "redis": {
+      "host": "localhost",
+      "port": 6379,
+      "username": "",
+      "password": ""
+    }
+  },
+  "logger": {
+    "pinoHttp": {
+      "name": "RAPID",
+      "level": "debug",
+      "prettyPrint": false,
+      "useLevelLabels": true,
+      "autoLogging": false,
+      "redact": []
+    }
+  },
+  "bull": {
+    "redis": {
+      "hostname": "localhost",
+      "port": "6379",
+      "username": "",
+      "password": ""
+    }
+  },
+  "kafka": {
+    "event-manage": {
+      "maxRetryAllow": 5
+    },
+    "eventProducers": {
+      "rapid-example": {
+        "topic": "aws.rapid.appevents.example-order.create.1"
+      }
+    },
+    "eventListners": {
+      "rapid-example": {
+        "groupId": "rapid-example-service.local",
+        "topic": "aws.rapid.appevents.example-order.create.1"
+      }
+    },
+    "broker": {
+      "url": ["localhost:9092"]
+    },
+    "topics": ["aws.rapid.appevents.example-order.create.1"],
+    "groupId": "rapid-example-service.local",
+    "sessionTimeout": 30000,
+    "retries": 5,
+    "produceRetries": 5
+  }
+}
