@@ -1,0 +1,44 @@
+# Dependencies - re-installed inside the container; never ship the host copy.
+node_modules
+npm-debug.log*
+
+# Build output - regenerated inside the container.
+dist
+coverage
+
+# Source control - bloat with no runtime value.
+.git
+.gitignore
+.gitattributes
+
+# Editor / OS noise.
+.vscode
+.idea
+.DS_Store
+*.swp
+*.swo
+
+# Local-only files that must NEVER end up in an image.
+# .env is excluded defensively even though config is fetched from the
+# configuration service at boot - leftover .env files happen.
+.env
+.env.*
+*.log
+newrelic_agent.log
+
+# CI / git tooling configs the build doesn't need.
+.github
+.husky
+
+# Docker meta - no reason to recursively copy these inside the image.
+Dockerfile
+.dockerignore
+
+# Plan / scratch docs that don't need to ship.
+BRANDIX_UTIL_PLAN.md
+CONFIG_ENHANCEMENT_PLAN.md
+
+# NOTE: do NOT exclude tsconfig*.json, nest-cli.json, eslint.config.*,
+# src/, test/ - the build stage's `npm run build` runs lint:check + nest
+# build and needs all of those. They only live in the build stage; the
+# prod stage copies only `dist/` from there.
