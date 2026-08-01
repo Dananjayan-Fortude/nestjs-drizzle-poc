@@ -46,19 +46,25 @@ src/
 
 ### `client.ts` — creating the Drizzle client
 
+Calling `drizzle()` with a plain connection string (`drizzle('postgresql://...')`) doesn't talk to Postgres directly — it creates a `pg.Pool` for you internally, using `pg`'s default pool settings, and never hands the `Pool` instance back to you. That's a problem for error visibility: when an idle client in the pool loses its connection (e.g. the Postgres container gets stopped), `pg.Pool` emits an `'error'` event on the pool itself, independent of any in-flight query — and with no `Pool` reference, there's nowhere to attach a listener for it. Left unhandled, that event can silently vanish or crash the process with no clear signal that the DB went away. Drizzle adds no monitoring/retry logic of its own on top of this either — connection resilience is entirely `pg.Pool`'s behavior.
+
+Because of that, `client.ts` builds each pool manually instead of passing a bare string to `drizzle()`:
+
 ```ts
-const db = drizzle('postgresql://admin:admin@localhost:5432/template_test', { logger: true });
+function createPool(connectionString: string, label: string): Pool {
+  const pool = new Pool({ connectionString });
+  pool.on('error', (err) => {
+    logger.error(`[${label}] pg pool error: ${err.message}`, err.stack);
+  });
+  return pool;
+}
 ```
 
-Calling `drizzle()` with a plain connection string doesn't talk to Postgres directly — it creates a `pg.Pool` for you internally (`new pg.Pool({ connectionString })`), using `pg`'s default pool settings (max 10 clients, no custom idle/connection timeouts, no SSL config). This is the "auto pool" mode: convenient, but no tuning.
+This turns a silent/unhandled connection-loss event into a visible log line. Note this makes connection loss *visible*, not *proactively detected* — nothing here pings Postgres on an interval; the app only finds out when an idle client errors (logged above) or a query is actually attempted against a dead pool. See "Future work" below for proactive detection.
 
-`db` is created once at module load time and reused everywhere it's imported (`provider.ts` → `useValue: db`), so there's exactly one pool for the app's whole lifetime — the same sharing model as TypeORM's default connection pool, just wired by hand instead of through a dynamic module.
-
-**Custom pool creation.** If you need pool tuning (max connections, idle/connection timeouts, SSL), build your own `pg.Pool` and hand it to `drizzle()` instead of a string:
+Building the pool yourself is also the general escape hatch for pool tuning (max connections, idle/connection timeouts, SSL) that the plain connection-string form can't express:
 
 ```ts
-import { Pool } from 'pg';
-
 const pool = new Pool({
   host: 'localhost',
   port: 5432,
@@ -74,20 +80,18 @@ const pool = new Pool({
 const db = drizzle(pool, { logger: true });
 ```
 
-Passing an actual `pg.Pool`/`pg.Client` instance makes Drizzle skip its internal pool creation and just wrap the one you built.
-
-**Reader/writer split.** Drizzle supports routing reads and writes to separate connections via `withReplicas` (not currently used in this project, but available):
+**Reader/writer split.** This project routes reads and writes to two separate connections/roles (`ad_write` / `ad_read`) via Drizzle's `withReplicas`:
 
 ```ts
 import { withReplicas } from 'drizzle-orm/pg-core';
 
-const writer = drizzle('postgresql://admin:admin@writer-host:5432/template_test', { logger: true });
-const reader = drizzle('postgresql://admin:admin@reader-host:5432/template_test', { logger: true });
+const writer = drizzle(writerPool, { logger: true });
+const reader = drizzle(readerPool, { logger: true });
 
 const db = withReplicas(writer, [reader]);
 ```
 
-`writer` and `reader` are each independent `drizzle()` clients with their own pool. `withReplicas` wraps them and routes calls:
+`writer` and `reader` are each independent `drizzle()` clients with their own pool (each built via `createPool`, so both get the error listener above). `withReplicas` wraps them and routes calls:
 
 - `select()` / `selectDistinct()` / `selectDistinctOn()` / `$count()` / `query.*` (relational API) → a replica (random pick by default, or a custom `getReplica` function passed as the 3rd argument)
 - `insert()` / `update()` / `delete()` / `transaction()` / `execute()` → always the primary (writer)
@@ -107,10 +111,12 @@ The Drizzle client (`db`) is a plain object, not a class, so Nest's DI (which re
 ```ts
 @Global()
 @Module({ providers: [dbProvider], exports: [dbProvider] })
-export class DbModule {}
+export class DbModule implements OnModuleInit { ... }
 ```
 
 `@Global()` means any feature module can inject `DB_PROVIDER` via `@InjectDb()` without importing `DbModule` itself — only the root `AppModule` needs to import it once. `exports: [dbProvider]` is what makes the provider visible outside this module (`providers` alone only registers it internally).
+
+**Startup connectivity probe.** `pg.Pool` never opens a connection eagerly — it only connects when a query actually runs (see `client.ts` above). Since `dbProvider` is `useValue: db` (no factory, no lifecycle hook), nothing would otherwise touch the DB until the first real request. `DbModule` implements `OnModuleInit` and runs `SELECT 1` against both `writerPool` and `readerPool` as soon as the module initializes, logging success/failure immediately at boot — and re-throwing on failure so Nest's bootstrap fails loudly, the same fail-fast behavior `TypeOrmModule.forRootAsync()` gives you via `dataSource.initialize()`. Without this, starting the app with Postgres down produces no error, no log, nothing, until a repository method happens to run a query.
 
 ### `schema.ts` — table & enum definitions
 
@@ -155,7 +161,8 @@ Use `push` for quick local prototyping; switch to `generate` + `migrate` once th
 | `npm run test:cov` | Run unit tests with coverage |
 | `npm run test:e2e` | Run e2e tests |
 
-## Notes
+## Future work
 
+- **DB health-check endpoint.** The app now checks connectivity once, at startup (`DbModule.onModuleInit`, see above) and logs connection loss when it happens to trigger an idle-client `'error'` event (`client.ts`'s `pool.on('error', ...)`) — but there's still no *ongoing/on-demand* check, and no way for external tooling (Docker healthcheck, k8s liveness/readiness probes, uptime monitors) to ask the running app "is your DB reachable right now?". A `GET /health` endpoint (via `@nestjs/terminus`'s custom health indicator, or a plain handler that runs `SELECT 1` against `db`) would close that gap. Deliberately not implemented yet — documenting it here for later.
 - Credentials for both `drizzle.config.ts` (used by the Drizzle Kit CLI) and `src/db/client.ts` (used by the running app) are currently hardcoded for local development. These should be moved to environment variables before this goes anywhere beyond a local POC.
 - Reference: [Repository Pattern in NestJS with Drizzle ORM](https://medium.com/@vimulatus/repository-pattern-in-nest-js-with-drizzle-orm-e848aa75ecae)

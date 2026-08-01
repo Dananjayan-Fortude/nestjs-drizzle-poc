@@ -7,6 +7,10 @@ export class EmployeeController {
 
   @Get()
   async find() {
-    return this._employeeService.find();
+    try {
+      return this._employeeService.find();
+    } catch (error) {
+      throw error;
+    }
   }
 }

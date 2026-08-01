@@ -1,8 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectDb } from '../../db/provider';
 import type { DB } from '../../db/client';
 import { employeeEntity } from '../../db/schema';
 import { eq, sql } from 'drizzle-orm';
+
+const logger = new Logger('EmployeeRepository');
 
 @Injectable()
 export class EmployeeRepository {
@@ -23,7 +25,8 @@ export class EmployeeRepository {
   async findByIdV2(
     id: string,
   ): Promise<typeof employeeEntity.$inferSelect | undefined> {
-    const result = await this.db.execute(sql`
+    try {
+      const result = await this.db.execute(sql`
             SELECT
                 id,
                 first_name AS "firstName",
@@ -39,6 +42,10 @@ export class EmployeeRepository {
             WHERE id = ${id}
             LIMIT 1
         `);
-    return result.rows[0] as typeof employeeEntity.$inferSelect | undefined;
+      return result.rows[0] as typeof employeeEntity.$inferSelect | undefined;
+    } catch (error) {
+      logger.error('Error executing query:', error.message);
+      throw error;
+    }
   }
 }
