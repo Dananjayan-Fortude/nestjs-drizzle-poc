@@ -52,8 +52,8 @@ export class DbModule implements OnModuleInit {
    */
   async onModuleInit() {
     await Promise.all([
-      this._probe(writerPool, 'writer'),
-      this._probe(readerPool, 'reader'),
+      this._probe(writerPool, 'test-writer'),
+      this._probe(readerPool, 'test-reader'),
     ]);
   }
 
