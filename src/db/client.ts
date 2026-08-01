@@ -56,6 +56,40 @@ const db = drizzle('postgresql://admin:admin@localhost:5432/template_test', {
  * connection-string form can't express.
  */
 
+/**
+ * Reader/writer split (not used here, but this is how you'd do it):
+ *
+ *   import { withReplicas } from 'drizzle-orm/pg-core';
+ *
+ *   const writer = drizzle('postgresql://admin:admin@writer-host:5432/template_test', { logger: true });
+ *   const reader = drizzle('postgresql://admin:admin@reader-host:5432/template_test', { logger: true });
+ *
+ *   const db = withReplicas(writer, [reader]);
+ *
+ * `writer` and `reader` are each their own independent `drizzle()` client -
+ * meaning each has its own underlying `pg.Pool`/connection, exactly like the
+ * single `db` above, just two of them (or more, if you pass several
+ * replicas). `withReplicas` doesn't create a connection itself; it just
+ * wraps already-created clients and routes calls between them:
+ *
+ *   - db.select() / .selectDistinct() / .selectDistinctOn() / .$count() /
+ *     .query.* (relational API)  -> routed to one of the `replicas` array
+ *     (random pick by default; pass a 3rd `getReplica` arg for custom
+ *     logic, e.g. round-robin)
+ *   - db.insert() / .update() / .delete() / .transaction() / .execute()
+ *     -> always routed to `primary` (the writer)
+ *
+ * Repository code doesn't change at all - you keep calling
+ * `this.db.select()...` / `this.db.insert()...` as usual; the writer/reader
+ * routing happens transparently inside the wrapped object. The wrapped
+ * object also exposes `$primary` and `$replicas` directly, for cases like
+ * forcing a read against the primary right after a write (read-your-own-
+ * write consistency), since replicas can lag behind the writer.
+ *
+ * Transactions always go to `primary` - a transaction can't be split across
+ * writer/reader connections.
+ */
+
 export type DB = typeof db;
 
 export default db;
