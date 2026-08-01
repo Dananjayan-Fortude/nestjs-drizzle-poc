@@ -1,4 +1,5 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { withReplicas } from 'drizzle-orm/pg-core';
 
 /**
  * How `drizzle()` builds a connection, under the hood
@@ -25,9 +26,35 @@ import { drizzle } from 'drizzle-orm/node-postgres';
  * model as TypeORM's default single connection pool, just wired manually
  * here instead of through a NestJS dynamic module.
  */
-const db = drizzle('postgresql://admin:admin@localhost:5432/template_test', {
-  logger: true,
-});
+// use this if you don't need read/write split and just want a single connection pool
+// const db = drizzle('postgresql://admin:admin@localhost:5432/template_test', {
+//   logger: true,
+// });
+
+const writer = drizzle(
+  'postgresql://ad_write:ad_write@localhost:5432/template_test',
+  { logger: true },
+);
+const reader = drizzle(
+  'postgresql://ad_read:ad_read@localhost:5432/template_test',
+  { logger: true },
+);
+
+const db = withReplicas(writer, [reader]);
+
+// NOTE: implementing weighted random selection of replicas, if you want to do that instead of the default uniform random selection.(https://orm.drizzle.team/docs/latest-releases/drizzle-orm-v0290#-read-replicas-support)
+// const db = withReplicas(primaryDb, [read1, read2], (replicas) => {
+//     const weight = [0.7, 0.3];
+//     let cumulativeProbability = 0;
+//     const rand = Math.random();
+
+//     for (const [i, replica] of replicas.entries()) {
+//       cumulativeProbability += weight[i]!;
+//       if (rand < cumulativeProbability) return replica;
+//     }
+//     return replicas[0]!
+// });
+
 
 /**
  * Custom pool creation (not used here, but this is the escape hatch):
