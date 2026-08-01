@@ -1,98 +1,88 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# nestjs-drizzle-poc
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+A small NestJS proof-of-concept for wiring up [Drizzle ORM](https://orm.drizzle.team) with PostgreSQL, without any third-party NestJS-Drizzle wrapper package — just the official `drizzle-orm` / `drizzle-kit` packages plumbed in by hand through a custom provider.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Tech stack
 
-## Description
+- [NestJS](https://nestjs.com) 11
+- [Drizzle ORM](https://orm.drizzle.team) (`drizzle-orm`) + [Drizzle Kit](https://orm.drizzle.team/docs/kit-overview) (`drizzle-kit`) for schema, queries, and migrations
+- PostgreSQL via `node-postgres` (`pg`)
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Prerequisites
 
-## Project setup
+- Node.js
+- A running PostgreSQL instance
 
-```bash
-$ npm install
+## Setup
+
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Make sure Postgres is reachable with the credentials used in `drizzle.config.ts` and `src/db/client.ts` (currently `admin` / `admin` @ `localhost:5432/template_test`). Update both files if your local setup differs.
+3. Push the schema to the database:
+   ```bash
+   npx drizzle-kit push
+   ```
+
+## Project structure
+
+```
+src/
+  db/
+    schema.ts        # table definitions (employee, project) + pg enums
+    client.ts         # creates the Drizzle client (drizzle() -> pg.Pool under the hood)
+    provider.ts       # DB_PROVIDER token + @InjectDb() decorator for DI
+    db.module.ts      # global module exposing the DB provider app-wide
+    enum/             # plain TS enums mirroring the pg enum values in schema.ts
+  employee/
+    employee.module.ts
+    employee.controller.ts
+    employee.service.ts
+    repository/
+      employee.repository.ts   # Drizzle queries (query-builder + raw sql examples)
 ```
 
-## Compile and run the project
+The `DbModule` is `@Global()`, so any feature module can inject the Drizzle client with:
 
-```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+```ts
+constructor(@InjectDb() private readonly db: DB) {}
 ```
 
-## Run tests
+## Working with the schema
+
+`src/db/schema.ts` is the single source of truth for the database shape. Whenever you change it:
 
 ```bash
-# unit tests
-$ npm run test
+# Rapid local iteration - diffs schema.ts against the DB and applies changes directly (no migration file, no history)
+npx drizzle-kit push
 
-# e2e tests
-$ npm run test:e2e
+# Production-safe path - generates a versioned SQL migration file under ./drizzle
+npx drizzle-kit generate
 
-# test coverage
-$ npm run test:cov
+# Applies pending generated migrations to the database
+npx drizzle-kit migrate
 ```
 
-## Deployment
+Use `push` for quick local prototyping; switch to `generate` + `migrate` once the schema stabilizes and you need tracked, reviewable migrations.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+## Available npm scripts
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+| Script | Description |
+| --- | --- |
+| `npm run start` | Start the app |
+| `npm run start:dev` | Start in watch mode |
+| `npm run start:debug` | Start in watch mode with the debugger attached |
+| `npm run start:prod` | Run the compiled build (`dist/main`) |
+| `npm run build` | Compile with `nest build` |
+| `npm run lint` | Lint and auto-fix `src`/`test` |
+| `npm run format` | Format `src`/`test` with Prettier |
+| `npm run test` | Run unit tests |
+| `npm run test:watch` | Run unit tests in watch mode |
+| `npm run test:cov` | Run unit tests with coverage |
+| `npm run test:e2e` | Run e2e tests |
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
+## Notes
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- Credentials for both `drizzle.config.ts` (used by the Drizzle Kit CLI) and `src/db/client.ts` (used by the running app) are currently hardcoded for local development. These should be moved to environment variables before this goes anywhere beyond a local POC.
+- Reference: [Repository Pattern in NestJS with Drizzle ORM](https://medium.com/@vimulatus/repository-pattern-in-nest-js-with-drizzle-orm-e848aa75ecae)
