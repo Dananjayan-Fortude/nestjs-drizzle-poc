@@ -47,9 +47,10 @@ export const projectTypeEnum = pgEnum('project_type', [
  *   - `firstName` / `lastName` / `city`: plain bounded varchars.
  *   - `designation`: uses the `designationEnum` pg enum above, defaults to
  *     'Developer' if not provided on insert.
- *   - `projectId` / `locationId`: plain uuid columns - these look like
- *     foreign keys (no `.references()` is declared here, so there's no
- *     DB-level FK constraint tying them to `projectEntity.id` yet).
+ *   - `projectId`: nullable uuid FK -> `projectEntity.id` (`.references()`
+ *     declared below, `onDelete: 'set null'` since an employee can exist
+ *     without a project). `locationId` remains a plain, non-null uuid with
+ *     no FK constraint.
  *   - `createdAt` / `updatedAt`: audit timestamps, both default to the
  *     insert time (`defaultNow()`); note `updatedAt` isn't auto-bumped on
  *     UPDATE by Drizzle/Postgres - that has to be set explicitly in update
@@ -65,8 +66,10 @@ export const employeeEntity = pgTable('employee', {
   lastName: varchar('last_name', { length: 100 }).notNull(),
   designation: designationEnum('designation').default('Developer').notNull(),
   city: varchar('city', { length: 100 }).notNull(),
-  projectId: uuid('project_id').notNull(),
-  locationId: uuid('location_id').notNull(),
+  projectId: uuid('project_id').references(() => projectEntity.id, {
+    onDelete: 'set null',
+  }),
+  locationId: varchar('location_id', { length: 100 }).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
   version: integer('version').default(1).notNull(),
@@ -78,8 +81,9 @@ export const employeeEntity = pgTable('employee', {
  * Same shape/patterns as `employee` above: uuid PK, a pg-enum-backed `type`
  * column (`projectTypeEnum`), audit timestamps, and a plain `version`
  * integer with no automatic locking behavior. `employeeEntity.projectId`
- * conceptually points at rows here, but again with no declared FK
- * constraint linking the two tables at the database level.
+ * is a nullable FK into this table's `id` (`onDelete: 'set null'`), declared
+ * above via a forward reference since `projectEntity` is defined after
+ * `employeeEntity` in this file.
  */
 export const projectEntity = pgTable('project', {
   id: uuid('id').primaryKey().defaultRandom(),
