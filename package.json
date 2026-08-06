@@ -17,7 +17,13 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "db:push:pg": "drizzle-kit push --config=drizzle.config.ts",
+    "db:generate:pg": "drizzle-kit generate --config=drizzle.config.ts",
+    "db:migrate:pg": "drizzle-kit migrate --config=drizzle.config.ts",
+    "db:push:mysql": "drizzle-kit push --config=drizzle.mysql.config.ts",
+    "db:generate:mysql": "drizzle-kit generate --config=drizzle.mysql.config.ts",
+    "db:migrate:mysql": "drizzle-kit migrate --config=drizzle.mysql.config.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
@@ -26,6 +32,7 @@
     "@nestjs/platform-express": "^11.0.1",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.2",
+    "mysql2": "^3.23.2",
     "pg": "^8.22.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
