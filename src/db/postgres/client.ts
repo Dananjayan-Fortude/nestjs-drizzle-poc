@@ -3,7 +3,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { withReplicas } from 'drizzle-orm/pg-core';
 import { Pool } from 'pg';
 
-const logger = new Logger('DbPool');
+const logger = new Logger('PgClient');
 
 /**
  * How `drizzle()` builds a connection, under the hood
@@ -136,7 +136,7 @@ export { writerPool, readerPool };
  * way to proactively surface "DB unreachable" state - see the README's
  * "Future work" section; intentionally not implemented yet.
  */
-const db = withReplicas(writer, [reader]);
+const pgdb = withReplicas(writer, [reader]);
 
 // NOTE: implementing weighted random selection of replicas, if you want to do that instead of the default uniform random selection.(https://orm.drizzle.team/docs/latest-releases/drizzle-orm-v0290#-read-replicas-support)
 // const db = withReplicas(primaryDb, [read1, read2], (replicas) => {
@@ -178,6 +178,6 @@ const db = withReplicas(writer, [reader]);
  * writer/reader connections.
  */
 
-export type DB = typeof db;
+export type DB = typeof pgdb;
 
-export default db;
+export default pgdb;

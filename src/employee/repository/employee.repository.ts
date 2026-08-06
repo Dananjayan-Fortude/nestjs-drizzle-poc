@@ -1,7 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InjectDb } from '../../db/provider';
-import type { DB } from '../../db/client';
-import { employeeEntity, projectEntity } from '../../db/schema';
+import { InjectPgDb } from '../../db/postgres/provider';
+import type { DB as pgDB } from '../../db/postgres/client';
+import { employeeEntity, projectEntity } from '../../db/postgres/schema';
+import { DB as mySqlDB } from '../../db/mysql/client';
+import { InjectMySqlDb } from '../../db/mysql/provider';
 /**
  * `eq` is one of Drizzle's SQL condition helpers, used inside `.where()` /
  * `.on()` to build a parameterized equality check (e.g. `eq(employeeEntity.id, id)`
@@ -19,12 +21,14 @@ const logger = new Logger('EmployeeRepository');
 @Injectable()
 export class EmployeeRepository {
   constructor(
-    @InjectDb()
-    private readonly db: DB,
+    @InjectPgDb()
+    private readonly _pgConnection: pgDB,
+    @InjectMySqlDb()
+    private readonly _mySqlConnection: mySqlDB
   ) {}
 
   async findById(id: string) {
-    const [employee] = await this.db
+    const [employee] = await this._pgConnection
       .select()
       .from(employeeEntity)
       .where(eq(employeeEntity.id, id))
@@ -36,7 +40,7 @@ export class EmployeeRepository {
     id: string,
   ): Promise<typeof employeeEntity.$inferSelect | undefined> {
     try {
-      const result = await this.db.execute(sql`
+      const result = await this._pgConnection.execute(sql`
             SELECT
                 id,
                 first_name AS "firstName",
@@ -61,7 +65,7 @@ export class EmployeeRepository {
 
   async create(dto: EmployeeCreateDto) {
     try {
-      const [result] = await this.db
+      const [result] = await this._pgConnection
         .insert(employeeEntity)
         .values({
           firstName: dto.firstName,
@@ -80,7 +84,7 @@ export class EmployeeRepository {
 
   async update(id: string, dto: EmployeeUpdateDto) {
     try {
-      const [result] = await this.db
+      const [result] = await this._pgConnection
         .update(employeeEntity)
         .set({
           firstName: dto.firstName,
@@ -100,7 +104,7 @@ export class EmployeeRepository {
 
   async delete(id: string) {
     try{
-      const [result] = await this.db
+      const [result] = await this._pgConnection
         .delete(employeeEntity)
         .where(eq(employeeEntity.id, id))
         .returning();
@@ -117,7 +121,7 @@ export class EmployeeRepository {
    * assigned must still be returned, just with `project: null`.
    */
   async findByIdWithProject(id: string) {
-    const [result] = await this.db
+    const [result] = await this._pgConnection
       .select({
         employee: employeeEntity,
         project: projectEntity,

@@ -1,7 +1,11 @@
 import { Global, Logger, Module, OnModuleInit } from '@nestjs/common';
-import type { Pool } from 'pg';
-import { dbProvider } from './provider';
-import { readerPool, writerPool } from './client';
+import { dbProvider } from './postgres/provider';
+import { readerPool as pgReaderPool, writerPool as pgWriterPool } from './postgres/client';
+import { mysqlDbProvider } from './mysql/provider';
+import { writerPool as mysqlWriterPool,  readerPool as mysqlReaderPool} from './mysql/client';
+import type { ConnectionProbeStrategy } from './connection-probe.strategy';
+import { PgConnectionProbeStrategy } from './postgres/pg-connection-probe.strategy';
+import { MySqlConnectionProbeStrategy } from './mysql/mysql-connection-probe.strategy';
 
 /** Matches TypeORM's default `retryAttempts` (10) / `retryDelay` (3000ms) options. */
 const MAX_CONNECT_ATTEMPTS = 10;
@@ -25,8 +29,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 @Global()
 @Module({
-  providers: [dbProvider],
-  exports: [dbProvider],
+  providers: [dbProvider,mysqlDbProvider],
+  exports: [dbProvider, mysqlDbProvider],
 })
 export class DbModule implements OnModuleInit {
   private readonly logger = new Logger(DbModule.name);
@@ -51,18 +55,25 @@ export class DbModule implements OnModuleInit {
    * exactly where TypeORM's own connection attempt happens.
    */
   async onModuleInit() {
-    await Promise.all([
-      this._probe(writerPool, 'test-writer'),
-      this._probe(readerPool, 'test-reader'),
-    ]);
+    // One strategy instance per connection - adding a third database engine
+    // later just means adding another ConnectionProbeStrategy implementation
+    // and pushing its instances in here; `_probe()` itself never changes.
+    const strategies: ConnectionProbeStrategy[] = [
+      new PgConnectionProbeStrategy(pgWriterPool, 'pg-writer'),
+      new PgConnectionProbeStrategy(pgReaderPool, 'pg-reader'),
+      new MySqlConnectionProbeStrategy(mysqlWriterPool, 'mysql-writer'),
+      new MySqlConnectionProbeStrategy(mysqlReaderPool, 'mysql-reader'),
+    ];
+    await Promise.all(strategies.map((strategy) => this._probe(strategy)));
   }
 
-  private async _probe(pool: Pool, label: string): Promise<void> {
+  private async _probe(strategy: ConnectionProbeStrategy): Promise<void> {
+    const { label } = strategy;
     let lastError: Error | undefined;
 
     for (let attempt = 1; attempt <= MAX_CONNECT_ATTEMPTS; attempt++) {
       try {
-        await pool.query('SELECT 1');
+        await strategy.query('SELECT 1');
         this.logger.log(
           `[${label}] database connection OK (attempt ${attempt}/${MAX_CONNECT_ATTEMPTS})`,
         );

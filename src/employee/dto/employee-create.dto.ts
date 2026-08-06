@@ -1,4 +1,4 @@
-import { designationEnum } from '../../db/schema';
+import { designationEnum } from '../../db/postgres/schema';
 export class EmployeeCreateDto {
   firstName: string;
   lastName: string;
